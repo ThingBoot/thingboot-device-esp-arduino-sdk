@@ -43,7 +43,7 @@
 #include <Ticker.h>
 
 #define THINGBOOT_SDK_NAME "esp-arduino"
-#define THINGBOOT_SDK_VERSION "1.17.0"
+#define THINGBOOT_SDK_VERSION "1.17.1"
 #define THINGBOOT_SDK_INTERNAL ""
 
 #include <ThingBootSDK/Enums.h>
@@ -58,9 +58,9 @@
 #define LED_MAX     4
 #endif
 
-// ROM 配置映射最大项数（ESP32 / ESP8266 均 128 个；多路控制器类产品需要，见 uni-kzq）
+// ROM 配置映射最大项数（ESP32 256 个，ESP8266 128 个；多路控制器类产品需要，见 uni-kzq）
 #ifdef ESP32
-#define ROM_DEVICE_MAX 128
+#define ROM_DEVICE_MAX 256
 #else
 #define ROM_DEVICE_MAX 128
 #endif
