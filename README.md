@@ -33,7 +33,7 @@
 
 - **WiFi 联网**：多候选连接（5 个候选 + 隐藏热点）、断线自动重连、僵尸热点（能连但无外网）识别与换网
 - **AP 配网**：配置模式（无设备 ID / 无 bench 且开机联网失败 / 强制配置模式）自动开放 `TBC-<设备ID>` 热点 + HTTP 配置接口，手机直连即配；保存 bench 后永不开放，运行中断网不再开启
-- **工程热点**：safe / factory / test / debug / config 五类工程热点自动识别——工厂激活、产线测试、开发调试零代码接入
+- **工程 AP**：safe / debug / config 内置识别，开发者可注册自定义产测 AP——产线测试与开发调试零模板接入
 
 ### 网络形态
 
@@ -56,7 +56,7 @@
 
 ### 网关（addon）
 
-- **子设备表**：ID / 键 / 活动时间维护，持久化存储，在线状态自动判定（可配时限）
+- **子设备表**：ID / 产品类型 ID / 活动时间维护，持久化存储，在线状态自动判定（可配时限）
 - **消息转发**：平台命令按子设备查表转发到产品传输层（RF / RS485 / Zigbee 等自定），子设备消息经网关上行
 - **平台一致性**：变更即上报（增删 / 上下线事件）、上线即对账、平台增删查管理原语，SDK 内置零实现
 
@@ -149,6 +149,29 @@ void loop() {
 }
 ```
 
+### 运行模式与重启
+
+`setMode()` 设置期望运行模式，是否重启由应用决定，SDK 不自动重启：
+
+- 在 `device.setup()` **之前**调用：指定本次系统初始化使用的模式，无需重启。
+- 在 `device.setup()` **开始之后**调用：只登记下次启动的一次性请求，不改变当前生效模式，也不切换 AP、BLE、网络或私有化子系统。
+- 多次设置但尚未应用时，最后一次请求生效。
+- `getMode()` 返回当前实际生效模式；运行期设置后、重启前仍返回旧模式。
+
+```cpp
+// setup() 前：本次初始化进入 config
+device.setMode("config");
+device.setup();
+```
+
+```cpp
+// 系统运行中：当前模式不变，仅下次启动进入 platform
+device.setMode("platform");
+
+// 完成应答和数据保存后，由应用自行选择重启时机
+device.restart();
+```
+
 ### 方式二：Arduino IDE
 
 1. 从 [Release 页面](https://github.com/ThingBoot/thingboot-device-esp-arduino-sdk/releases) 下载对应版本的 `dist.zip`。
@@ -201,6 +224,15 @@ lib/thingboot-device-esp-arduino-sdk/
 └── LICENSE.md
 ```
 
+## 工程与产测 AP
+
+`device.Network.ignoreEngineering(true)` 可在 setup 前忽略 SDK 内置官方工程 AP，品牌 AP 与显式注册的产测 AP 仍正常识别。产测 AP 在 `device.setup()` 前注册，最多 5 个，按完整 SSID 精确匹配；重复 SSID 会更新密码和功能码：
+
+```cpp
+device.Network.addTestAP("FACTORY-A01", "12345678", "A01");
+// 进入产测模式后可读取功能码：device.Network.getTestCode()
+```
+
 ## 联网扩展（addon）
 
 联网与 Mesh 扩展采用 addon 模型：base 库内含 WiFi 与平台能力，以太网 / GSM / BLE 为独立 addon 库，按需启用。两步：
@@ -209,19 +241,47 @@ lib/thingboot-device-esp-arduino-sdk/
    - `-DTBD_ETHER` → `libthingboot_addon_net_ether_<芯片>.a`（以太网 W5500）
    - `-DTBD_GSM` → `libthingboot_addon_net_gsm_<芯片>.a`（4G Cat.1 ML307）
    - `-DTBD_BLE` → `libthingboot_addon_net_ble_<芯片>.a`（BLE 主从与邻接转发）
-2. 在代码中 `device.setup()` 之前调用安装函数注册驱动（成员写法为自由函数 `tb_addon_net_*_install()` 的转发版，等价）：
+2. 在代码中 `device.setup()` 之前调用安装函数注册驱动（成员写法为自由函数 `tb_addon_net_*_install()` 的转发版，等价）。
+
+W5500 以太网需要完整的 SPI 配置；SCK/MISO/MOSI 为 `-1` 时使用框架默认引脚，RST 为 `-1` 时表示不使用硬复位：
 
 ```cpp
-device.Network.installEthernet();  // 以太网
-device.Network.installGSM();       // GSM/4G
+TbEthernetConfig ethernet;
+ethernet.driver = TB_ETHERNET_DRIVER_W5500;
+ethernet.spi.sck = 12;
+ethernet.spi.miso = 13;
+ethernet.spi.mosi = 11;
+ethernet.spi.cs = 10;
+ethernet.spi.rst = 14;
+// 当前 Arduino W5500 使用默认 SPI 主机和轮询，irq 保持 -1。
+device.Network.installEthernet(ethernet);
+```
+
+GSM 在 install 时一次设置模组、串口、APN 和电源控制。串口需在 install 前完成 `begin()`；`uart.baud = 0` 表示自动协商，`enable_pin = -1` 表示不控制电源：
+
+```cpp
+Serial1.begin(115200);
+TbGsmConfig gsm;
+gsm.driver = TB_GSM_DRIVER_ML307;
+gsm.uart.serial = &Serial1;
+gsm.uart.baud = 115200;
+gsm.apn = "cmnet";
+gsm.enable_pin = 5;
+gsm.enable_active_low = true;
+device.Network.installGSM(gsm);
+```
+
+BLE 不需要硬件配置：
+
+```cpp
 device.Network.installBLE();       // BLE 主从组网
 ```
 
-未安装驱动时调用相关 `Network` 接口返回 `ERR_NETWORK_DRIVER_MISSING`（20002）。多个 addon 可同时启用。BLE 仅支持 ESP32、ESP32-S3、ESP32-C3、ESP32-C6，不支持 ESP8266 和 ESP32-S2。
+配置非法时 install 返回 `ERR_NETWORK_CONFIG_INVALID`（20007），未知芯片返回 `ERR_NETWORK_CHIP_UNKNOWN`（20001）。未安装驱动时调用相关 `Network` 接口返回 `ERR_NETWORK_DRIVER_MISSING`（20002）。多个 addon 可同时启用。BLE 仅支持 ESP32、ESP32-S3、ESP32-C3、ESP32-C6，不支持 ESP8266 和 ESP32-S2。
 
 ## BLE 本地配置（addon）
 
-启用 `-DTBD_BLE` 并调用 `device.Network.installBLE()` 后，BLE Host 同时提供 Mesh 邻接链路和开放的本地配置通道。BLE 配置通道与 AP 配置热点同属**配置模式**，同开同关、生命周期一致。配置模式开启条件（任一成立）：强制配置模式（`SYS_MODE_CONFIG`）；设备无 ID（`device ID = 0`，持续条件）；无 bench 且开机联网失败（仅开机判定一次，联网或保存 bench 后失效，运行中绝不因断网开启）。设备保存 bench 后永不开放配置热点。配置广播名为 `TBC-<设备ID>`（C=Config；无设备 ID 的边缘场景回退 `TBC-<MAC 后 3 段>`），Mesh 广播名为 `TBD-<设备ID>`（D=Device）。Mesh 互认不依赖广播名，由服务 UUID + manufacturer data 识别。
+启用 `-DTBD_BLE` 并调用 `device.Network.installBLE()` 后，Mesh 使用 Zephyr 网络层、原生 SAR、位图 ACK 与可靠单播，BLE 配网继续保留独立 GATT 通道。Mesh 不建立业务 GATT 连接，不持续广播 `TBD-<设备ID>` 名称或 Mesh 服务 UUID。IP/BLE 严格互斥：普通 IP 模式不启动 BLE；`mesh_enable` 进入配对窗口并卸载 IP；绑定后仅通过 BLE 上行；`mesh_disable` 持久化禁用并重启恢复 IP。系统按钮长按 10 秒清除网关/主设备绑定并重启。BLE 配置通道与 AP 配置热点同属**配置模式**，同开同关、生命周期一致。配置模式开启条件（任一成立）：强制配置模式（`SYS_MODE_CONFIG`）；设备无 ID（`device ID = 0`，持续条件）；无 bench 且开机联网失败（仅开机判定一次，联网或保存 bench 后失效，运行中绝不因断网开启）。设备保存 bench 后永不开放配置热点。仅配置广播使用 `TBC-<设备ID>` 名称（C=Config；无设备 ID 的边缘场景回退 `TBC-<MAC 后 3 段>`）和配置服务 UUID；Mesh 通过设备 ID 派生的随机地址及 manufacturer 数据识别。
 
 ### GATT 服务
 
@@ -272,6 +332,12 @@ BLE 与 AP HTTP 配网共用同一套本地配置逻辑：
 未激活设备不允许写入非零 `master/gateway`，公开接口返回 `ERR_SYSTEM_DEVICE_NOT_ACTIVATED`（10012）。配置通道与接入码无关：接入码是开发者研发配额凭证，只能在固件编译期经 `setActiveCode()` 设置，不开放任何外部写入入口；量产设备联网后由 reg 流程按 MAC 自动激活，客户端观察 `status` 事件（`idle`/`activating`/`activated`）即可获知激活结果。
 
 > `TBD_DEBUG` 已废弃：v1.3 起调试日志恒带于库中，注册 `device.onDebug` 回调即可输出，无需任何编译宏。
+
+## 配置同步
+
+- `saveConfig/resetConfig/clearConfig` 只负责本地持久化，不触发 `onConfig`；`onConfig` 仅表示平台通过 config/server 主动写入并成功，SDK 继续按原规则回复同 mid 结果。
+- `reportConfig(name, value)` 由 SDK 自动生成 mid；`reportConfig(name, value, mid)` 用于调用方自行关联 ACK。两种形式均保留 JSON 类型并发布 `{name:value}`，返回 true 仅表示发布路径接受，不自动保存或等待 ACK。
+- `onConfigAck` 仅在 config/server 含非空 mid 且完全缺少 data 时触发，不触发 `onConfig`，也不产生第二条应答。显式 `data:null`、空 mid 或缺 mid 不视为有效 ACK。mid 用于关联一次上报，不是配置版本号；应用负责在途 mid 唯一性和 revision。
 
 ## 网关（addon）
 

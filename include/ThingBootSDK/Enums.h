@@ -26,6 +26,15 @@ enum SYS_TOPIC : uint8_t {
     TOPIC_COUNT  // 主题数量 / Topic count
 };
 
+// 网关主传输类型：只决定子设备管理协议，不代表设备拥有的全部无线能力
+enum ThingBootGatewayType : uint8_t {
+    GATEWAY_TYPE_UNKNOWN = 0,
+    GATEWAY_TYPE_ZIGBEE = 1,
+    GATEWAY_TYPE_BLE = 2,
+    GATEWAY_TYPE_RF = 3,
+    GATEWAY_TYPE_LAN = 4,
+};
+
 // 网络变化事件（Network.onNetworkChange 回调）
 enum NETWORK_EVENT : uint8_t {
     NETWORK_EVENT_OFFLINE = 0,  // 网络断开（失去可用 IP）

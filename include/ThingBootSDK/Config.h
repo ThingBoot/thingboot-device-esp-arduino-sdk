@@ -45,9 +45,20 @@ public:
     // Reset the specified device configuration value to empty
     uint16_t resetConfig(const char* name);
 
-    // 配置变化回调
+    // 主动上报配置值，由 SDK 使用 sys_mid() 自动生成关联 MID；不修改本地配置
+    // true 仅表示发布路径接受，不代表平台处理完成；value 保留 JSON 类型
+    bool reportConfig(const char* name, JSONVar value);
+
+    // 主动上报配置值及调用方指定的关联 MID，不修改本地配置
+    // mid 必填且为 1~8 个 UTF-8 字节，适用于应用自行关联 onConfigAck 的场景
+    bool reportConfig(const char* name, JSONVar value, const char* mid);
+
+    // 云端主动写入配置回调；本地 save/reset/clear、主动上报及纯 mid ACK 不触发
     // Configuration change callback
     uint16_t onConfig(std::function<void(const char*, String)> config_callback);
+
+    // 主动上报的纯 mid ACK 回调；仅含非空 mid 且完全缺少 data 时触发
+    uint16_t onConfigAck(std::function<void(const char*)> config_ack_callback);
 };
 
 #endif

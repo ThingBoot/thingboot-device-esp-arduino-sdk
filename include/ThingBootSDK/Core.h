@@ -18,21 +18,9 @@ uint32_t getBenchID();
 // Set bench ID
 uint32_t setBenchID(uint32_t benchID);
 
-// 获取主设备 ID
-// Get master device ID
-uint32_t getMasterID();
-
-// 设置主设备 ID（设备激活后允许；未激活返回 ERR_SYSTEM_DEVICE_NOT_ACTIVATED）
-// Set master device ID (activation required; otherwise returns ERR_SYSTEM_DEVICE_NOT_ACTIVATED)
-uint16_t setMasterID(uint32_t masterDeviceID);
-
 // 获取网关设备 ID
 // Get gateway device ID
 uint32_t getGatewayID();
-
-// 设置网关设备 ID（设备激活后允许；未激活返回 ERR_SYSTEM_DEVICE_NOT_ACTIVATED）
-// Set gateway device ID (activation required; otherwise returns ERR_SYSTEM_DEVICE_NOT_ACTIVATED)
-uint16_t setGatewayID(uint32_t gatewayDeviceID);
 
 // 获取时区
 // Get timezone
@@ -42,16 +30,18 @@ String getTimezone();
 // Set timezone
 uint16_t setTimezone(const char* timezone);
 
-// 获取当前运行模式
-// Get current running mode
+// 获取当前实际生效模式；运行期 setMode() 的下次启动请求不会改变本值
+// Get the currently active mode; a post-setup setMode() request does not change it before restart
 String getMode();
 
-// 设置运行模式
-// Set running mode
+// 设置期望运行模式。setup() 前调用时本次初始化生效；setup() 开始后调用时仅下次启动生效，
+// 不修改当前模式或子系统，也不自动重启；重启时机由开发者自行决定
+// Set the requested mode. Before setup(), it applies to this initialization. Once setup() starts,
+// it applies only on the next boot, leaves the active mode/subsystems unchanged, and never auto-restarts
 uint16_t setMode(const char* mode);
 
-// 重启设备
-// Restart device
+// 重启设备；是否及何时重启由开发者决定
+// Restart the device; the application decides whether and when to restart
 uint16_t restart(uint32_t delay_ms = 0);
 
 // 延时指定毫秒数

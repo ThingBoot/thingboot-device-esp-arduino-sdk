@@ -28,6 +28,7 @@ public:
     JSONVar(const String&);
     JSONVar(const JSONVar& other);          // 共享同一棵 JSON 树（与 Arduino_JSON 语义一致）
     JSONVar& operator=(const JSONVar& other);
+    JSONVar& operator=(int value);
     ~JSONVar() = default;
 
     // Printable：Serial.print(jsonvar) 输出紧凑 JSON（与 Arduino_JSON 一致）
@@ -61,6 +62,7 @@ private:
     cJSON* _parent = nullptr;
     String _key;
     int _index = -1;
+    bool _allocation_failed = false;
 
     static JSONVar wrap(std::shared_ptr<cJSON> root, cJSON* node,
                         cJSON* parent = nullptr, const char* key = nullptr, int index = -1);
@@ -70,6 +72,8 @@ private:
     static void materialize_object(JSONVar& v);
 
     friend class JSONClass;
+    friend String sys_message_json_bounded(const JSONVar& data);
+    friend const char* sys_mesh_json_serialize(const JSONVar& data, bool* success);
 };
 
 class JSONClass {

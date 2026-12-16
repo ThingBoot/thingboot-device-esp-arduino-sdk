@@ -7,13 +7,13 @@ class ThingBootDevice;
 // install 即角色：按产品指定的最大子设备数分配表空间并加载设备表。
 // 返回 ERR_OK 成功；ERR_SYSTEM_VALUE_NULL 容量为 0；ERR_MODULE_SYSTEM 分配失败；
 // ERR_NETWORK_ABI_MISMATCH 表示 addon 与 base 版本不一致
-uint16_t tb_addon_gateway_install(uint16_t maxChildren);
+uint16_t tb_addon_gateway_install(uint16_t maxChildren, ThingBootGatewayType type = GATEWAY_TYPE_UNKNOWN);
 
 // 子设备记录（开发者可见）
 // Child device record (developer-facing)
 struct ThingBootChild {
     uint32_t id = 0;        // 子设备 ID
-    char key[33] = "";      // 子设备键（32 字符+\0）
+    uint32_t product = 0;   // 产品类型 ID
     uint32_t active = 0;    // 最后活动时间（毫秒，millis 时基）
     bool online = false;    // 在线状态（由 SDK 按离线时限自动判定）
     char ext_str1[33] = ""; // 自定义字符串 1（如 IP 地址）
@@ -32,16 +32,18 @@ public:
     // addon 安装（自由函数 tb_addon_gateway_install(maxChildren) 的成员转发版，完全等价，
     // 供编辑器提示发现；install 即角色，未链接 addon_gateway 库时不要调用。
     // maxChildren 为产品允许的最大子设备数，必须显式指定且大于 0）
-    uint16_t install(uint16_t maxChildren) { return tb_addon_gateway_install(maxChildren); }
+    uint16_t install(uint16_t maxChildren, ThingBootGatewayType type = GATEWAY_TYPE_UNKNOWN)
+    {
+        return tb_addon_gateway_install(maxChildren, type);
+    }
 
-    // 添加子设备（已存在则刷新活动时间）。active 传 0 表示当前时间
-    // Add a child (refreshes active time if it already exists). active=0 means now
-    uint16_t addChild(uint32_t id, const char* key, uint32_t active = 0);
+    // 添加子设备（已存在则刷新活动时间并同步产品类型）。active 传 0 表示当前时间
+    // Add a child (refreshes active time and product if it already exists). active=0 means now
+    uint16_t addChild(uint32_t id, uint32_t product, uint32_t active = 0);
 
-    // 查找子设备（按 ID 或按键），找到返回 true 并填充 child
-    // Find a child by ID or by key; returns true and fills child on hit
+    // 按 ID 查找子设备，找到返回 true 并填充 child
+    // Find a child by ID; returns true and fills child on hit
     bool findChild(uint32_t id, ThingBootChild& child);
-    bool findChild(const char* key, ThingBootChild& child);
 
     // 更新子设备活动时间（并置在线）
     // Update a child's active time (and mark it online)
@@ -62,10 +64,6 @@ public:
     // 子设备数量
     // Number of children
     uint16_t countChildren();
-
-    // 清空子设备表（恢复出厂/重新配网用）
-    // Clear the child table (factory reset / re-commissioning)
-    uint16_t clearChildren();
 
     // 判断子设备是否在线（最后活动时间在离线时限内）
     // Whether a child is online (last active time within the offline timeout)
@@ -88,22 +86,23 @@ public:
     // this callback hands it to the product's transport (id, mid, data)
     uint16_t onChildConfig(std::function<void(uint32_t, const char*, JSONVar)> callback);
 
-    // 候选设备入网上报（device_join 嵌套信封：data={gateway,name:"device_join",device:payload}，
-    // 与平台监听服务（pusher parent.php）转发格式一致；仅上报候选，不入子设备表
-    uint16_t reportDeviceJoin(JSONVar payload);
+    // 上报 child_found：外层 gateway 由 SDK 填写，child 使用产品提供的字段
+    bool reportChildFound(JSONVar child);
 
-    // 平台 device_add 命令回调：要求绑定子设备（id/key/product/addr），
-    // 产品在此执行传输层绑定与 addChild 入表；返回错误码（0=成功，SDK 按结果生成应答）
-    uint16_t onDeviceAdd(std::function<uint16_t(uint32_t, const char*, uint32_t, uint32_t)> callback);
+    // child_add 标准业务完成并应答后的通知（id/product/addr，addr 缺省为 0）
+    uint16_t onChildAdd(std::function<void(uint32_t, uint32_t, uint32_t)> callback);
 
-    // 平台 device_remove 命令回调：解绑子设备（id），返回错误码
-    uint16_t onDeviceRemove(std::function<uint16_t(uint32_t)> callback);
+    // child_remove 标准业务完成并应答后的通知（id；0 表示全部移除）
+    uint16_t onChildRemove(std::function<void(uint32_t)> callback);
 
-    // 平台 device_clear 命令回调：清空全部绑定，返回错误码
-    uint16_t onDeviceClear(std::function<uint16_t()> callback);
+    // child_update 标准业务完成并应答后的通知（id, info）
+    uint16_t onChildUpdate(std::function<void(uint32_t, JSONVar)> callback);
 
-    // 平台 device_update 命令回调：更新子设备扩展信息（id, info），返回错误码
-    uint16_t onDeviceUpdate(std::function<uint16_t(uint32_t, JSONVar)> callback);
+    // 子设备由离线变为在线时的本地通知（id）
+    uint16_t onChildOnline(std::function<void(uint32_t)> callback);
+
+    // 子设备由在线变为离线时的本地通知（id）
+    uint16_t onChildOffline(std::function<void(uint32_t)> callback);
 };
 
 #endif

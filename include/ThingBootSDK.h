@@ -19,6 +19,7 @@ class ThingBootDeviceImpl;
 #include "ThingBootSDK/Network.h"
 #include "ThingBootSDK/Api.h"
 #include "ThingBootSDK/Gateway.h"
+#include "ThingBootSDK/Mesh.h"
 #ifndef NO_BRIDGE
 #include "ThingBootSDK/Bridge.h"
 #endif
@@ -34,6 +35,7 @@ class ThingBootDevice {
     friend class ThingBootNetwork;
     friend class ThingBootApi;
     friend class ThingBootGateway;
+    friend class ThingBootMesh;
 #ifndef NO_BRIDGE
     friend class ThingBootBridge;
 #endif
@@ -56,6 +58,7 @@ public:
     ThingBootNetwork Network;
     ThingBootApi Api;
     ThingBootGateway Gateway;
+    ThingBootMesh Mesh;
 #ifndef NO_BRIDGE
     ThingBootBridge Bridge;
 #endif

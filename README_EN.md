@@ -32,7 +32,7 @@
 
 - **WiFi**: multi-candidate connection (5 candidates + hidden APs), automatic reconnect, zombie-AP (connected but no Internet) detection and failover
 - **AP provisioning**: configuration mode (no device ID / no bench + boot connection failure / forced config mode) automatically opens a `TBC-<deviceID>` hotspot + HTTP config API — connect a phone and go; never opens again once a bench is saved, and runtime network loss never reopens it
-- **Engineering hotspots**: automatic recognition of safe / factory / test / debug / config hotspots — factory activation, production testing and debugging with zero code
+- **Engineering APs**: built-in safe / debug / config recognition plus developer-defined production-test APs with exact SSID matching
 
 ### Network Modes
 
@@ -55,7 +55,7 @@
 
 ### Gateway (addon)
 
-- **Child table**: child ID / key / active-time maintenance with persistence and automatic online detection (configurable timeout)
+- **Child table**: child ID / product type ID / active-time maintenance with persistence and automatic online detection (configurable timeout)
 - **Message forwarding**: platform orders routed to children through the product's own transport (RF / RS485 / Zigbee, ...); child messages uplinked via the gateway
 - **Platform consistency**: change events (add/remove/online/offline), reconcile-on-connect, platform management primitives — all built in, zero code
 
@@ -148,6 +148,29 @@ void loop() {
 }
 ```
 
+### Runtime Modes and Restart
+
+`setMode()` records the requested system mode. The application decides whether and when to restart; the SDK never restarts automatically:
+
+- **Before `device.setup()`**: the requested mode is applied during this initialization; no restart is needed.
+- **After `device.setup()` starts**: the request applies only on the next boot. It does not change the active mode or reconfigure AP, BLE, network, or private-deployment subsystems.
+- If several requests are made before being applied, the last one wins.
+- `getMode()` returns the currently active mode. After a post-setup request, it continues to return the previous mode until restart.
+
+```cpp
+// Before setup(): enter config during this initialization
+device.setMode("config");
+device.setup();
+```
+
+```cpp
+// While running: the active mode remains unchanged; platform applies on the next boot
+device.setMode("platform");
+
+// After replies and data persistence, the application chooses when to restart
+device.restart();
+```
+
 ### Option 2: Arduino IDE
 
 1. Download `dist.zip` for the desired version from the [Releases page](https://github.com/ThingBoot/thingboot-device-esp-arduino-sdk/releases).
@@ -200,6 +223,15 @@ lib/thingboot-device-esp-arduino-sdk/
 └── LICENSE.md
 ```
 
+## Engineering and Production-Test APs
+
+Call `device.Network.ignoreEngineering(true)` before setup to ignore SDK-built-in official engineering APs while preserving brand-specific and explicitly registered production-test APs. Register up to five production-test APs before `device.setup()`; matching uses the exact full SSID, and registering the same SSID again updates its password and function code:
+
+```cpp
+device.Network.addTestAP("FACTORY-A01", "12345678", "A01");
+// After entering production-test mode: device.Network.getTestCode()
+```
+
 ## Connectivity Addons
 
 Connectivity and Mesh extensions use an addon model: the base library includes WiFi and platform capabilities; Ethernet / GSM / BLE ship as separate addon libraries, enabled on demand. Two steps:
@@ -208,19 +240,47 @@ Connectivity and Mesh extensions use an addon model: the base library includes W
    - `-DTBD_ETHER` → `libthingboot_addon_net_ether_<chip>.a` (Ethernet, W5500)
    - `-DTBD_GSM` → `libthingboot_addon_net_gsm_<chip>.a` (4G Cat.1 ML307)
    - `-DTBD_BLE` → `libthingboot_addon_net_ble_<chip>.a` (BLE master/slave links and neighbor forwarding)
-2. Call the install function in your code before `device.setup()` to register the driver (member-style calls are equivalent wrappers of the free functions `tb_addon_net_*_install()`):
+2. Call the install function in your code before `device.setup()` to register the driver (member-style calls are equivalent wrappers of the free functions `tb_addon_net_*_install()`).
+
+W5500 Ethernet takes a complete SPI configuration. Set SCK/MISO/MOSI to `-1` for framework defaults, or RST to `-1` when no hard-reset pin is used:
 
 ```cpp
-device.Network.installEthernet();  // Ethernet
-device.Network.installGSM();       // GSM/4G
+TbEthernetConfig ethernet;
+ethernet.driver = TB_ETHERNET_DRIVER_W5500;
+ethernet.spi.sck = 12;
+ethernet.spi.miso = 13;
+ethernet.spi.mosi = 11;
+ethernet.spi.cs = 10;
+ethernet.spi.rst = 14;
+// The Arduino W5500 addon currently uses the default SPI host and polling; keep irq at -1.
+device.Network.installEthernet(ethernet);
+```
+
+GSM installation configures the module, UART, APN and power control together. Initialize the UART before install. `uart.baud = 0` enables automatic baud detection, while `enable_pin = -1` disables power control:
+
+```cpp
+Serial1.begin(115200);
+TbGsmConfig gsm;
+gsm.driver = TB_GSM_DRIVER_ML307;
+gsm.uart.serial = &Serial1;
+gsm.uart.baud = 115200;
+gsm.apn = "cmnet";
+gsm.enable_pin = 5;
+gsm.enable_active_low = true;
+device.Network.installGSM(gsm);
+```
+
+BLE requires no hardware configuration:
+
+```cpp
 device.Network.installBLE();       // BLE master/slave networking
 ```
 
-Calling the related `Network` APIs without an installed driver returns `ERR_NETWORK_DRIVER_MISSING` (20002). Multiple addons can be enabled together. BLE is available on ESP32, ESP32-S3, ESP32-C3 and ESP32-C6, not on ESP8266 or ESP32-S2.
+Invalid configuration returns `ERR_NETWORK_CONFIG_INVALID` (20007), and an unknown chip returns `ERR_NETWORK_CHIP_UNKNOWN` (20001). Calling related `Network` APIs without an installed driver returns `ERR_NETWORK_DRIVER_MISSING` (20002). Multiple addons can be enabled together. BLE is available on ESP32, ESP32-S3, ESP32-C3 and ESP32-C6, not on ESP8266 or ESP32-S2.
 
 ## BLE Local Configuration (addon)
 
-With `-DTBD_BLE` and `device.Network.installBLE()`, the BLE host provides both the Mesh neighbor link and an open local configuration channel. The BLE configuration channel and the AP configuration hotspot together form the **configuration mode** — they open and close together with the same lifecycle. Configuration mode opens when any of these holds: forced configuration mode (`SYS_MODE_CONFIG`); no device ID (`device ID = 0`, a continuous condition); or no bench saved and the boot-time network connection failed (evaluated once at boot, cleared once online or once a bench is saved — runtime network loss never opens it). A device that has saved a bench never opens the configuration hotspot. Its advertised name is `TBC-<deviceID>` (C=Config; falls back to `TBC-<last 3 MAC bytes>` when no device ID exists), while the Mesh name is `TBD-<deviceID>` (D=Device). Mesh peer recognition does not depend on the advertised name — it uses the service UUID + manufacturer data.
+With `-DTBD_BLE` and `device.Network.installBLE()`, Mesh uses the Zephyr network layer, native SAR, bitmap ACKs and reliable unicast, while BLE provisioning retains its independent GATT channel. Mesh does not establish business GATT connections or continuously advertise a `TBD-<deviceID>` name or Mesh service UUID. IP/BLE operation is mutually exclusive: BLE stays stopped in normal IP mode, `mesh_enable` opens a pairing window and unloads IP, a bound device publishes only over BLE, and `mesh_disable` persists the disabled state and restarts into IP mode. Holding the system button for 10 seconds clears gateway/master bindings and restarts. The BLE configuration channel and the AP configuration hotspot together form the **configuration mode** — they open and close together with the same lifecycle. Configuration mode opens when any of these holds: forced configuration mode (`SYS_MODE_CONFIG`); no device ID (`device ID = 0`, a continuous condition); or no bench saved and the boot-time network connection failed (evaluated once at boot, cleared once online or once a bench is saved — runtime network loss never opens it). A device that has saved a bench never opens the configuration hotspot. Only configuration advertising uses the `TBC-<deviceID>` name (C=Config; falls back to `TBC-<last 3 MAC bytes>` when no device ID exists) and configuration service UUID. Mesh peers are identified by the device-ID-derived random address and manufacturer data.
 
 ### GATT Service
 
@@ -267,6 +327,12 @@ BLE and AP HTTP provisioning share the same local configuration logic:
 A non-zero `master/gateway` cannot be assigned before activation; the public APIs return `ERR_SYSTEM_DEVICE_NOT_ACTIVATED` (10012). The configuration channel has nothing to do with access codes: an access code is a developer R&D quota credential that can only be set at firmware build time via `setActiveCode()` — no external write path exists. Production devices activate automatically via the reg flow (MAC lookup) once online; clients simply observe `status` events (`idle`/`activating`/`activated`) for the result.
 
 > `TBD_DEBUG` is deprecated: since v1.3 debug logs are always compiled in; register a `device.onDebug` callback to receive them — no build flag needed.
+
+## Configuration Synchronization
+
+- `saveConfig/resetConfig/clearConfig` only persist values locally and never invoke `onConfig`; `onConfig` fires only after a successful cloud-initiated write via config/server, with the SDK sending the existing result under the same mid.
+- `reportConfig(name, value)` generates a mid via the SDK, while `reportConfig(name, value, mid)` lets the application correlate the ACK itself. Both preserve the JSON type and publish `{name:value}`; a true return only means the publish path was accepted, with no local save or ACK wait.
+- `onConfigAck` fires only for a non-empty mid with data entirely absent. It does not invoke `onConfig` or generate a second response. Explicit `data:null`, an empty mid, or a missing mid is not a valid ACK. A mid correlates one report rather than a configuration revision; the application owns in-flight uniqueness and revision handling.
 
 ## Gateway Addon
 
