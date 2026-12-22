@@ -47,6 +47,7 @@
 - **Thing model**: full Order / Event / State / Config pipelines
 - **OTA**: three-stage flow (signed download → magic pre-check & flash → reboot → report at registration) with automatic retries
 - **NTP**: dual-channel sync (via registration + MQTT), timezone management
+- **Message limits**: payload up to 1024B (complete JSON), topic up to 128B, 1157B MQTT buffer; `publishMessage` returns an error enum, `reportEvent/reportState/replyMessage` remain `bool`, and failures are reported through `onDebug`
 
 ### Local & Private Deployment
 

@@ -3,6 +3,10 @@
 
 class ThingBootDevice;
 
+#define MQTT_PAYLOAD_MAX_LENGTH 1024
+#define MQTT_TOPIC_MAX_LENGTH 128
+#define MQTT_PACKET_BUFFER_SIZE (MQTT_PAYLOAD_MAX_LENGTH + MQTT_TOPIC_MAX_LENGTH + 5)
+
 class ThingBootMessage {
 private:
     ThingBootDevice* _device;
@@ -16,11 +20,12 @@ public:
     // internals, for the mid parameter of publishMessage and message correlation
     String mid();
 
-    // 向平台发布消息；data 为 undefined 时省略 data 字段，null 时显式发送 null；序列化失败返回 false
-    // Publish message to platform
-    bool publishMessage(SYS_TOPIC topic, String mid, JSONVar data, uint32_t device = 0);
-    bool publishMessage(SYS_TOPIC topic, JSONVar data, uint32_t device);
-    bool publishMessage(SYS_TOPIC topic, JSONVar data);
+    // 向平台发布消息并返回错误枚举；Payload 最大 1024B，主题最大 128B。
+    // data 为 undefined 时省略 data 字段，null 时显式发送 null。
+    // 其他失败通过 onDebug 输出原因；reportEvent/reportState/replyMessage 仍返回 bool。
+    uint16_t publishMessage(SYS_TOPIC topic, String mid, JSONVar data, uint32_t device = 0);
+    uint16_t publishMessage(SYS_TOPIC topic, JSONVar data, uint32_t device);
+    uint16_t publishMessage(SYS_TOPIC topic, JSONVar data);
 };
 
 #endif

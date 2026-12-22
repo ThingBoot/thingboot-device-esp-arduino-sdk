@@ -48,6 +48,7 @@
 - **物模型**：命令（Order）/ 事件（Event）/ 状态（State）/ 配置（Config）全链路
 - **OTA 升级**：三段式流程（签名下载 → 魔数预检烧写 → 重启 → 注册时上报结果），失败自动重试
 - **NTP 对时**：注册顺带 + MQTT 请求双通路，时区管理
+- **消息边界**：Payload 最大 1024B（含完整 JSON）、Topic 最大 128B，MQTT 缓冲区 1157B；`publishMessage` 返回错误枚举，`reportEvent/reportState/replyMessage` 保持 `bool`，失败原因通过 `onDebug` 输出
 
 ### 本地与私有化
 

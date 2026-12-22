@@ -149,8 +149,8 @@ public:
     // Try to connect GSM
     String tryConnectGSM();
 
-    // 连接 GSM
-    // Connect GSM
+    // 启动 GSM 非阻塞连接；已在线或正在连接时返回 true。
+    // 最终结果通过 getNetworkInfo() 和 onNetworkChange() 获取。
     bool connectGSM();
 
     // 断开 GSM
