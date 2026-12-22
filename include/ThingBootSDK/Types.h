@@ -43,7 +43,7 @@
 #include <Ticker.h>
 
 #define THINGBOOT_SDK_NAME "esp-arduino"
-#define THINGBOOT_SDK_VERSION "1.17.3"
+#define THINGBOOT_SDK_VERSION "1.17.4"
 #define THINGBOOT_SDK_INTERNAL ""
 
 #include <ThingBootSDK/Enums.h>

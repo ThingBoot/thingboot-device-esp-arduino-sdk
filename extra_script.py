@@ -104,7 +104,7 @@ if base:
     lib_dir = find_sdk_lib_dir(PROJECT_DIR)
     if lib_dir:
         if has_ble and base in ("esp32", "esp32s3", "esp32c3", "esp32c6"):
-            linker_script = os.path.join(os.path.dirname(lib_dir), "zephyr_mesh.ld")
+            linker_script = os.path.join(os.path.dirname(lib_dir), "mesh.ld")
             DefaultEnvironment().Append(LINKFLAGS=["-Wl,-T," + linker_script])
         base_lib = f"libthingboot_device_{base}.a"
         addon_libs = []

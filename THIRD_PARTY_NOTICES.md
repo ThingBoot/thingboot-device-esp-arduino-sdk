@@ -31,9 +31,9 @@ ThingBoot Device SDK （以下简称“本 SDK”）在编译和运行过程中�
 | PubSubClient | https://github.com/knolleary/pubsubclient | MIT | 是 |
 | Arduino Ethernet | https://github.com/arduino-libraries/Ethernet | MIT | 是（Ethernet addon） |
 | NimBLE-Arduino | https://github.com/h2zero/NimBLE-Arduino | Apache-2.0 | 是（BLE addon） |
-| Zephyr Project | https://github.com/zephyrproject-rtos/zephyr | Apache-2.0 | 是（BLE addon 的 Mesh 网络层与传输实现） |
+| ThingBoot Mesh | ThingBoot 内部维护的开发基线 `b28c9f8c` 及对应 HAL `fbedea54` | Apache-2.0 | 是（BLE addon 的 Mesh 网络层与传输实现） |
 
-Zephyr Mesh 使用开发基线 `b28c9f8c` 及对应 HAL `fbedea54` 的源码子集，预编译对象随 BLE addon 分发。
+Mesh 使用开发基线 `b28c9f8c` 及对应 HAL `fbedea54` 的源码子集，预编译对象随 BLE addon 分发。
 
 > **“条件性”** 表示：只有构建启用了对应功能（如 `-DTBD_ETHER`、`-DTBD_GSM`）的变体时，这些库的对象文件才会被打包进 `.a`。
 > 公共依赖目录 `libraries/esp/Ethernet/` 固定 Arduino Ethernet 2.0.2。为保持现有 SDK 行为，包含 ThingBoot 兼容修改：CS/RST、可运行期配置的 SPI 时钟、4 socket 与大缓冲、重初始化、DHCP 自定义 hostname、PHY/速度/双工信息、NoDelayedACK、5000ms TCP 建连超时及原接口适配。旧 sstaub 库仅保留为备份目录，不进入发布产物。

@@ -282,7 +282,7 @@ device.Network.installBLE();       // BLE 主从组网
 
 ## BLE 本地配置（addon）
 
-启用 `-DTBD_BLE` 并调用 `device.Network.installBLE()` 后，Mesh 使用 Zephyr 网络层、原生 SAR、位图 ACK 与可靠单播，BLE 配网继续保留独立 GATT 通道。Mesh 不建立业务 GATT 连接，不持续广播 `TBD-<设备ID>` 名称或 Mesh 服务 UUID。IP/BLE 严格互斥：普通 IP 模式不启动 BLE；`mesh_enable` 进入配对窗口并卸载 IP；绑定后仅通过 BLE 上行；`mesh_disable` 持久化禁用并重启恢复 IP。系统按钮长按 10 秒清除网关/主设备绑定并重启。BLE 配置通道与 AP 配置热点同属**配置模式**，同开同关、生命周期一致。配置模式开启条件（任一成立）：强制配置模式（`SYS_MODE_CONFIG`）；设备无 ID（`device ID = 0`，持续条件）；无 bench 且开机联网失败（仅开机判定一次，联网或保存 bench 后失效，运行中绝不因断网开启）。设备保存 bench 后永不开放配置热点。仅配置广播使用 `TBC-<设备ID>` 名称（C=Config；无设备 ID 的边缘场景回退 `TBC-<MAC 后 3 段>`）和配置服务 UUID；Mesh 通过设备 ID 派生的随机地址及 manufacturer 数据识别。
+启用 `-DTBD_BLE` 并调用 `device.Network.installBLE()` 后，Mesh 使用 Mesh 网络层、原生 SAR、位图 ACK 与可靠单播，BLE 配网继续保留独立 GATT 通道。Mesh 不建立业务 GATT 连接，不持续广播 `TBD-<设备ID>` 名称或 Mesh 服务 UUID。IP/BLE 严格互斥：普通 IP 模式不启动 BLE；`mesh_enable` 进入配对窗口并卸载 IP；绑定后仅通过 BLE 上行；`mesh_disable` 持久化禁用并重启恢复 IP。系统按钮长按 10 秒清除网关/主设备绑定并重启。BLE 配置通道与 AP 配置热点同属**配置模式**，同开同关、生命周期一致。配置模式开启条件（任一成立）：强制配置模式（`SYS_MODE_CONFIG`）；设备无 ID（`device ID = 0`，持续条件）；无 bench 且开机联网失败（仅开机判定一次，联网或保存 bench 后失效，运行中绝不因断网开启）。设备保存 bench 后永不开放配置热点。仅配置广播使用 `TBC-<设备ID>` 名称（C=Config；无设备 ID 的边缘场景回退 `TBC-<MAC 后 3 段>`）和配置服务 UUID；Mesh 通过设备 ID 派生的随机地址及 manufacturer 数据识别。
 
 ### GATT 服务
 
