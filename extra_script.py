@@ -22,6 +22,7 @@ has_debug = "-dtbd_debug" in build_flags_lower or "-d tbd_debug" in build_flags_
 has_ether = "-dtbd_ether" in build_flags_lower or "-d tbd_ether" in build_flags_lower
 has_gsm   = "-dtbd_gsm"   in build_flags_lower or "-d tbd_gsm"   in build_flags_lower
 has_ble = "-dtbd_ble" in build_flags_lower or "-d tbd_ble" in build_flags_lower
+has_bridge = "-dtbd_bridge" in build_flags_lower or "-d tbd_bridge" in build_flags_lower
 has_gateway = "-dtbd_gateway" in build_flags_lower or "-d tbd_gateway" in build_flags_lower
 
 if has_debug:
@@ -44,6 +45,21 @@ if has_gateway:
             print("[thingboot_device] gateway addon: 已注入 LittleFS 框架库依赖（lib_deps）")
     except Exception as exc:
         print(f"[thingboot_device] WARNING: LittleFS 依赖注入失败（{exc}），请在工程中显式 #include <LittleFS.h>")
+
+# Bridge addon 使用 SPI 框架库；预编译库中的 #include <SPI.h> 不参与 LDF 扫描，
+# 因此即使产品源码未显式包含 SPI.h，也必须注入内建 SPI 依赖。
+if has_bridge:
+    try:
+        config = env.GetProjectConfig()
+        section = "env:" + env["PIOENV"]
+        lib_deps = config.get(section, "lib_deps", [])
+        if isinstance(lib_deps, str):
+            lib_deps = [lib_deps]
+        if not any(str(d).strip() == "SPI" for d in lib_deps):
+            config.set(section, "lib_deps", list(lib_deps) + ["SPI"])
+            print("[thingboot_device] bridge addon: 已注入 SPI 框架库依赖（lib_deps）")
+    except Exception as exc:
+        print(f"[thingboot_device] WARNING: SPI 依赖注入失败（{exc}），请在工程中显式 #include <SPI.h>")
 
 base = None
 if platform == "espressif8266":
@@ -117,6 +133,8 @@ if base and not os.environ.get("THINGBOOT_SDK_SOURCE_BUILD"):
                 print(f"[thingboot_device] WARNING: {base} 无 BLE 硬件，忽略 TBD_BLE")
             else:
                 addon_libs.append(f"libthingboot_addon_net_ble_{base}.a")
+        if has_bridge:
+            addon_libs.append(f"libthingboot_addon_bridge_{base}.a")
         if has_gateway:
             addon_libs.append(f"libthingboot_addon_gateway_{base}.a")
 

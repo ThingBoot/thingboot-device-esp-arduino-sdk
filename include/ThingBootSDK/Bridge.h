@@ -6,7 +6,9 @@
 
 class ThingBootDevice;
 
-#ifndef NO_BRIDGE
+#ifndef BRIDGE_BUF_SIZE
+#define BRIDGE_BUF_SIZE 512
+#endif
 
 class ThingBootBridge {
 private:
@@ -64,6 +66,6 @@ public:
                       uint32_t* rxOverflow, uint32_t* txError);
 };
 
-#endif // NO_BRIDGE
+uint16_t tb_addon_bridge_install();
 
 #endif // THINGBOOT_SDK_BRIDGE_H

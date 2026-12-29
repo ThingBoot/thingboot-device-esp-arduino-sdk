@@ -33,6 +33,7 @@ enum ThingBootGatewayType : uint8_t {
     GATEWAY_TYPE_BLE = 2,
     GATEWAY_TYPE_RF = 3,
     GATEWAY_TYPE_LAN = 4,
+    GATEWAY_TYPE_OTHER = 99,
 };
 
 // 网络变化事件（Network.onNetworkChange 回调）

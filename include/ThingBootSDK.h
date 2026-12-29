@@ -20,9 +20,7 @@ class ThingBootDeviceImpl;
 #include "ThingBootSDK/Api.h"
 #include "ThingBootSDK/Gateway.h"
 #include "ThingBootSDK/Mesh.h"
-#ifndef NO_BRIDGE
 #include "ThingBootSDK/Bridge.h"
-#endif
 
 class ThingBootDevice {
     // 允许子模块访问 _impl
@@ -36,9 +34,7 @@ class ThingBootDevice {
     friend class ThingBootApi;
     friend class ThingBootGateway;
     friend class ThingBootMesh;
-#ifndef NO_BRIDGE
     friend class ThingBootBridge;
-#endif
 
 private:
     ThingBootDeviceImpl* _impl;
@@ -59,9 +55,7 @@ public:
     ThingBootApi Api;
     ThingBootGateway Gateway;
     ThingBootMesh Mesh;
-#ifndef NO_BRIDGE
     ThingBootBridge Bridge;
-#endif
 
     ThingBootDevice();
     ~ThingBootDevice();

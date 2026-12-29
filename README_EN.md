@@ -62,7 +62,7 @@
 
 ### Developer Experience
 
-- **Addon model**: base library always linked + addons on demand (ether / gsm / ble / gateway) — `install()` and go
+- **Addon model**: base library always linked + addons on demand (ether / gsm / ble / bridge / gateway) — `install()` and go
 - **Debug logs**: always compiled in; register `device.onDebug()` to receive category-tagged logs, no build flags
 - **Peripheral framework**: button debounce / long-press system menu (5 s provisioning, 7 s safe mode), three-state LED machine
 - **Config system**: declarative config items (defaults / range checks / readable & writable via provisioning and platform)
@@ -212,6 +212,7 @@ lib/thingboot-device-esp-arduino-sdk/
 │   ├── libthingboot_device_esp32.a
 │   ├── libthingboot_addon_net_ether_esp8266.a   # Addon library (Ethernet, on demand)
 │   ├── libthingboot_addon_net_gsm_esp8266.a     # Addon library (GSM, on demand)
+│   ├── libthingboot_addon_bridge_esp8266.a      # UART/SPI Bridge addon (on demand)
 │   └── ...                       # Base + addons for the other chips
 ├── examples/
 │   └── BasicUsage/
@@ -241,6 +242,7 @@ Connectivity and Mesh extensions use an addon model: the base library includes W
    - `-DTBD_ETHER` → `libthingboot_addon_net_ether_<chip>.a` (Ethernet, W5500)
    - `-DTBD_GSM` → `libthingboot_addon_net_gsm_<chip>.a` (4G Cat.1 ML307)
    - `-DTBD_BLE` → `libthingboot_addon_net_ble_<chip>.a` (BLE master/slave links and neighbor forwarding)
+   - `-DTBD_BRIDGE` → `libthingboot_addon_bridge_<chip>.a` (UART/SPI byte bridging)
 2. Call the install function in your code before `device.setup()` to register the driver (member-style calls are equivalent wrappers of the free functions `tb_addon_net_*_install()`).
 
 W5500 Ethernet takes a complete SPI configuration. Set SCK/MISO/MOSI to `-1` for framework defaults, or RST to `-1` when no hard-reset pin is used:
@@ -281,7 +283,7 @@ Invalid configuration returns `ERR_NETWORK_CONFIG_INVALID` (20007), and an unkno
 
 ## BLE Local Configuration (addon)
 
-With `-DTBD_BLE` and `device.Network.installBLE()`, Mesh uses the Mesh network layer, native SAR and reliable unicast, while BLE provisioning retains its independent GATT channel. A normal unbound IP device passively scans for `TBB1` for 4 seconds before WiFi initialization; the first match enters configuration mode for that boot without authentication, acknowledgement or storage writes, and a miss stops BLE. Safe, explicit-config, WiFi-verify and test modes skip this scan. Bound children and BLE gateways continue Mesh startup; ESP32, S3, C3 and C6 can run WiFi/MQTT alongside BLE in the master role, with TTL=0 for master/slave unicast. Long-pressing the system button no longer clears gateway/master bindings; unbinding and rebinding use authenticated platform or configuration paths.
+With `-DTBD_BLE` and `device.Network.installBLE()`, Mesh uses the Mesh network layer, native SAR and reliable unicast, while BLE provisioning retains its independent GATT channel. A normal unbound IP device passively scans for a standard iBeacon for 4 seconds before WiFi initialization, using UUID `04D4BCBB-B3FA-4B94-BAD0-D2166CF564F1`; the first match enters configuration mode for that boot without authentication, acknowledgement or storage writes, and a miss stops BLE. Safe, explicit-config, WiFi-verify and test modes skip this scan. Bound children and BLE gateways continue Mesh startup; ESP32, S3, C3 and C6 can run WiFi/MQTT alongside BLE in the master role, with TTL=0 for master/slave unicast. Long-pressing the system button no longer clears gateway/master bindings; unbinding and rebinding use authenticated platform or configuration paths.
 
 With the BLE addon installed, configuration mode exposes only BLE GATT; otherwise it falls back to the AP provisioning hotspot. Configuration mode is entered only by an explicit request, the boot-entry beacon, or WiFi-only boot failure with no workbench configured. A zero device ID alone is not an entry condition, and runtime disconnection does not switch modes. `child_scan` opens both network admission and discovery, reporting config candidates asynchronously through `child_found`. The `mesh` action implements prepare/secure/commit/abort GATT provisioning: P-256/ECDH and AES-CCM protect NetKey/AppKey, while the child generates DevKey locally. The gateway uses `0x0001`, children receive increasing addresses from `0x0002`, and re-admission after deletion allocates a new address. Config candidates must be provisioned; only existing nodes use `TOPIC_BIND`. Configuration advertising uses `TBC-<deviceID>` (or `TBC-<last 3 MAC bytes>` without an ID) and the configuration service UUID.
 
@@ -338,6 +340,10 @@ A non-zero `master/gateway` cannot be assigned before activation; the public API
 - `saveConfig/resetConfig/clearConfig` only persist values locally and never invoke `onConfig`; `onConfig` fires only after a successful cloud-initiated write via config/server, with the SDK sending the existing result under the same mid.
 - `reportConfig(name, value)` generates a mid via the SDK, while `reportConfig(name, value, mid)` lets the application correlate the ACK itself. Both preserve the JSON type and publish `{name:value}`; a true return only means the publish path was accepted, with no local save or ACK wait.
 - `onConfigAck` fires only for a non-empty mid with data entirely absent. It does not invoke `onConfig` or generate a second response. Explicit `data:null`, an empty mid, or a missing mid is not a valid ACK. A mid correlates one report rather than a configuration revision; the application owns in-flight uniqueness and revision handling.
+
+## Bridge Addon
+
+UART/SPI byte bridging uses a dedicated addon: add `-DTBD_BRIDGE` to `build_flags` and call `tb_addon_bridge_install()` before `device.setup()`, then use `device.Bridge.setupUart()` or `setupSpi()`. Bridge APIs return `ERR_NETWORK_DRIVER_MISSING` without the addon, and the base library does not compile the Bridge implementation.
 
 ## Gateway Addon
 

@@ -63,7 +63,7 @@
 
 ### 开发体验
 
-- **addon 模型**：base 库必链 + addon 按需追加（ether / gsm / ble / gateway），`install()` 即启用
+- **addon 模型**：base 库必链 + addon 按需追加（ether / gsm / ble / bridge / gateway），`install()` 即启用
 - **调试日志**：全库恒带，`device.onDebug()` 注册即输出，按模块分类过滤，无需编译开关
 - **外设框架**：按钮消抖 / 长按系统菜单（5s 配网 / 7s 安全模式）、LED 三态状态机
 - **配置体系**：Config 声明式配置项（默认值 / 范围校验 / 配网与平台可读写）
@@ -213,6 +213,7 @@ lib/thingboot-device-esp-arduino-sdk/
 │   ├── libthingboot_device_esp32.a
 │   ├── libthingboot_addon_net_ether_esp8266.a   # addon 库（以太网，按需）
 │   ├── libthingboot_addon_net_gsm_esp8266.a     # addon 库（GSM，按需）
+│   ├── libthingboot_addon_bridge_esp8266.a      # UART/SPI Bridge addon（按需）
 │   └── ...                       # 其余芯片的 base + addon
 ├── examples/
 │   └── BasicUsage/
@@ -242,6 +243,7 @@ device.Network.addTestAP("FACTORY-A01", "12345678", "A01");
    - `-DTBD_ETHER` → `libthingboot_addon_net_ether_<芯片>.a`（以太网 W5500）
    - `-DTBD_GSM` → `libthingboot_addon_net_gsm_<芯片>.a`（4G Cat.1 ML307）
    - `-DTBD_BLE` → `libthingboot_addon_net_ble_<芯片>.a`（BLE 主从与邻接转发）
+   - `-DTBD_BRIDGE` → `libthingboot_addon_bridge_<芯片>.a`（UART/SPI 字节桥接）
 2. 在代码中 `device.setup()` 之前调用安装函数注册驱动（成员写法为自由函数 `tb_addon_net_*_install()` 的转发版，等价）。
 
 W5500 以太网需要完整的 SPI 配置；SCK/MISO/MOSI 为 `-1` 时使用框架默认引脚，RST 为 `-1` 时表示不使用硬复位：
@@ -282,7 +284,7 @@ device.Network.installBLE();       // BLE 主从组网
 
 ## BLE 本地配置（addon）
 
-启用 `-DTBD_BLE` 并调用 `device.Network.installBLE()` 后，Mesh 使用 Mesh 网络层、原生 SAR 与可靠单播，BLE 配网保留独立 GATT 通道。普通未绑定 IP 设备在 WiFi 初始化前被动扫描 4 秒 `TBB1` 入口广播，首次识别即进入本次配置模式，不鉴权、不应答、不写存储；未命中后停止 BLE。安全、显式配置、WiFi 验证和产测模式不执行该扫描，已有上级关系的子设备与 BLE 网关继续 Mesh 启动；经典 ESP32、S3、C3、C6 可在主角色下保持 WiFi/MQTT 与 BLE 共存，主从单播使用 TTL=0。系统按钮不再通过长按清除 gateway/master 绑定，解绑与换绑走平台鉴权或配置通道。
+启用 `-DTBD_BLE` 并调用 `device.Network.installBLE()` 后，Mesh 使用 Mesh 网络层、原生 SAR 与可靠单播，BLE 配网保留独立 GATT 通道。普通未绑定 IP 设备在 WiFi 初始化前被动扫描 4 秒标准 iBeacon 入口广播，UUID 为 `04D4BCBB-B3FA-4B94-BAD0-D2166CF564F1`，首次识别即进入本次配置模式，不鉴权、不应答、不写存储；未命中后停止 BLE。安全、显式配置、WiFi 验证和产测模式不执行该扫描，已有上级关系的子设备与 BLE 网关继续 Mesh 启动；经典 ESP32、S3、C3、C6 可在主角色下保持 WiFi/MQTT 与 BLE 共存，主从单播使用 TTL=0。系统按钮不再通过长按清除 gateway/master 绑定，解绑与换绑走平台鉴权或配置通道。
 
 安装 BLE addon 时配置模式只开放 BLE GATT，未安装时回退 AP 配网热点，两者不同时开放。配置模式仅由显式请求、启动入口广播，或“仅 WiFi + 未配置工作台 + 开机联网失败”触发，`device ID = 0` 本身不构成入口，运行中断网不热切换。`child_scan` 同时开放入网与发现，配置候选经异步 `child_found` 上报；`action="mesh"` 通过 prepare/secure/commit/abort 完成 GATT provision，使用 P-256/ECDH 与 AES-CCM 保护 NetKey/AppKey，DevKey 由子设备生成。网关地址为 `0x0001`，子设备从 `0x0002` 递增，删除后重入网分配新短地址；config 候选必须 provision，已有节点才使用 `TOPIC_BIND`。仅配置广播使用 `TBC-<设备ID>` 名称（无设备 ID 时回退 `TBC-<MAC 后 3 段>`）和配置服务 UUID。
 
@@ -343,6 +345,10 @@ BLE 与 AP HTTP 配网共用同一套本地配置逻辑：
 - `saveConfig/resetConfig/clearConfig` 只负责本地持久化，不触发 `onConfig`；`onConfig` 仅表示平台通过 config/server 主动写入并成功，SDK 继续按原规则回复同 mid 结果。
 - `reportConfig(name, value)` 由 SDK 自动生成 mid；`reportConfig(name, value, mid)` 用于调用方自行关联 ACK。两种形式均保留 JSON 类型并发布 `{name:value}`，返回 true 仅表示发布路径接受，不自动保存或等待 ACK。
 - `onConfigAck` 仅在 config/server 含非空 mid 且完全缺少 data 时触发，不触发 `onConfig`，也不产生第二条应答。显式 `data:null`、空 mid 或缺 mid 不视为有效 ACK。mid 用于关联一次上报，不是配置版本号；应用负责在途 mid 唯一性和 revision。
+
+## Bridge（addon）
+
+UART/SPI 字节桥接使用独立 addon：`build_flags` 加 `-DTBD_BRIDGE`，并在 `device.setup()` 前调用 `tb_addon_bridge_install()`，再使用 `device.Bridge.setupUart()` 或 `setupSpi()`。未安装时调用 Bridge 接口返回 `ERR_NETWORK_DRIVER_MISSING`，base 不编译 Bridge 实现。
 
 ## 网关（addon）
 
